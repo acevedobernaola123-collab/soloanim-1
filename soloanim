@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SoloAnim Web Pro</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+<style>
+body { background-color: #111; color: #fff; font-family: Arial, sans-serif; }
+header { padding: 20px; text-align: center; background-color: #222; }
+.video-container, .ads-container { display: flex; flex-wrap: wrap; gap: 20px; justify-content: center; margin: 20px; }
+.video-card, .ad-card { background-color: #222; padding: 10px; border-radius: 10px; width: 300px; }
+.carousel-item img { height: 300px; object-fit: cover; }
+.admin-panel { background-color: #333; padding: 20px; margin: 20px; border-radius: 10px; }
+input, button { margin-top: 10px; }
+</style>
+</head>
+<body>
+
+<header><h1>SoloAnim Web Pro</h1></header>
+
+<!-- Carrusel -->
+<div id="carouselExampleIndicators" class="carousel slide" data-bs-ride="carousel">
+  <div class="carousel-indicators" id="carousel-indicators"></div>
+  <div class="carousel-inner" id="carousel-inner"></div>
+  <button class="carousel-control-prev" type="button" data-bs-target="#carouselExampleIndicators" data-bs-slide="prev">
+    <span class="carousel-control-prev-icon"></span>
+  </button>
+  <button class="carousel-control-next" type="button" data-bs-target="#carouselExampleIndicators" data-bs-slide="next">
+    <span class="carousel-control-next-icon"></span>
+  </button>
+</div>
+
+<!-- Anuncios -->
+<div class="ads-container" id="adsContainer"></div>
+
+<!-- Videos -->
+<div class="video-container" id="videosContainer"></div>
+
+<!-- Panel de Administración -->
+<div class="admin-panel">
+<h2>Panel de Administración</h2>
+
+<h4>Subir video</h4>
+<input type="file" id="videoUpload" accept="video/*">
+<button onclick="uploadVideo()">Subir Video</button>
+
+<h4>Agregar anuncio</h4>
+<input type="text" id="adText" placeholder="Texto del anuncio">
+<button onclick="addAd()">Agregar Anuncio</button>
+
+<h4>Agregar imagen al carrusel</h4>
+<input type="text" id="carouselImageURL" placeholder="URL de la imagen">
+<button onclick="addCarouselImage()">Agregar Imagen</button>
+</div>
+
+<!-- Firebase SDKs -->
+<script src="https://www.gstatic.com/firebasejs/9.24.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.24.0/firebase-storage-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.24.0/firebase-firestore-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+
+<script>
+// Configura Firebase aquí
+const firebaseConfig = {
+  apiKey: "TU_API_KEY",
+  authDomain: "TU_PROJECT_ID.firebaseapp.com",
+  projectId: "TU_PROJECT_ID",
+  storageBucket: "TU_PROJECT_ID.appspot.com",
+  messagingSenderId: "TU_SENDER_ID",
+  appId: "TU_APP_ID"
+};
+
+firebase.initializeApp(firebaseConfig);
+const storage = firebase.storage();
+const db = firebase.firestore();
+
+// --- Renderizar Videos, Ads y Carrusel ---
+function renderVideos(videos) {
+  const container = document.getElementById('videosContainer');
+  container.innerHTML = '';
+  videos.forEach(url => {
+    const card = document.createElement('div');
+    card.className = 'video-card';
+    card.innerHTML = `<video width="100%" controls><source src="${url}" type="video/mp4"></video>`;
+    container.appendChild(card);
+  });
+}
+
+function renderAds(ads) {
+  const container = document.getElementById('adsContainer');
+  container.innerHTML = '';
+  ads.forEach(a => {
+    const card = document.createElement('div');
+    card.className = 'ad-card';
+    card.innerHTML = `<p>${a}</p>`;
+    container.appendChild(card);
+  });
+}
+
+function renderCarousel(images) {
+  const indicators = document.getElementById('carousel-indicators');
+  const inner = document.getElementById('carousel-inner');
+  indicators.innerHTML = '';
+  inner.innerHTML = '';
+  images.forEach((url, i) => {
+    const indicator = document.createElement('button');
+    indicator.setAttribute('data-bs-target', '#carouselExampleIndicators');
+    indicator.setAttribute('data-bs-slide-to', i);
+    if (i===0) indicator.className='active';
+    indicators.appendChild(indicator);
+
+    const item = document.createElement('div');
+    item.className = 'carousel-item' + (i===0?' active':'');
+    item.innerHTML = `<img src="${url}" class="d-block w-100">`;
+    inner.appendChild(item);
+  });
+}
+
+// --- Cargar datos desde Firestore ---
+db.collection("videos").onSnapshot(snapshot=>{
+  const urls = snapshot.docs.map(doc=>doc.data().url);
+  renderVideos(urls);
+});
+
+db.collection("ads").onSnapshot(snapshot=>{
+  const adList = snapshot.docs.map(doc=>doc.data().text);
+  renderAds(adList);
+});
+
+db.collection("carousel").onSnapshot(snapshot=>{
+  const imgs = snapshot.docs.map(doc=>doc.data().url);
+  renderCarousel(imgs);
+});
+
+// --- Subir video ---
+function uploadVideo(){
+  const file = document.getElementById('videoUpload').files[0];
+  if(!file) return alert("Selecciona un video");
+  const ref = storage.ref('videos/'+file.name);
+  ref.put(file).then(snapshot=>{
+    snapshot.ref.getDownloadURL().then(url=>{
+      db.collection('videos').add({url:url});
+    });
+  });
+}
+
+// --- Agregar anuncio ---
+function addAd(){
+  const text = document.getElementById('adText').value;
+  if(!text) return alert("Escribe un anuncio");
+  db.collection('ads').add({text:text});
+  document.getElementById('adText').value='';
+}
+
+// --- Agregar imagen al carrusel ---
+function addCarouselImage(){
+  const url = document.getElementById('carouselImageURL').value;
+  if(!url) return alert("Escribe la URL de la imagen");
+  db.collection('carousel').add({url:url});
+  document.getElementById('carouselImageURL').value='';
+}
+</script>
+</body>
+</html>
